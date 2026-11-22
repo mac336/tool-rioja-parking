@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { esActividadDeTablon, fechaActividad, DIAS_SUGERENCIA_EN_TABLON } from '@/features/mensajes/actividadTablon'
+import { esActividadDeTablon, fechaActividad } from '@/features/mensajes/actividadTablon'
 import type { Mensaje, MensajeTipo } from '@/types'
 
 // Fábrica de Mensaje con defaults (solo los campos que importan al filtro).
@@ -17,12 +17,6 @@ function mkMensaje(over: Partial<Mensaje> & Pick<Mensaje, 'tipo' | 'created_at'>
 
 const AHORA = new Date('2026-09-06T12:00:00Z').getTime()
 const haceDias = (d: number) => new Date(AHORA - d * 864e5).toISOString()
-
-describe('DIAS_SUGERENCIA_EN_TABLON', () => {
-  it('es 30 (un mes = 30 días naturales, decisión del usuario 2026-09-06)', () => {
-    expect(DIAS_SUGERENCIA_EN_TABLON).toBe(30)
-  })
-})
 
 describe('fechaActividad', () => {
   it('sin updated_at → usa created_at', () => {
@@ -44,24 +38,29 @@ describe('esActividadDeTablon', () => {
     expect(esActividadDeTablon(m, AHORA)).toBe(true)
   })
 
-  it('sugerencia de 29 días → true (dentro del mes)', () => {
-    const m = mkMensaje({ tipo: 'sugerencia', created_at: haceDias(29) })
-    expect(esActividadDeTablon(m, AHORA)).toBe(true)
-  })
-
-  it('sugerencia de exactamente 30 días → true (límite inclusive)', () => {
-    const m = mkMensaje({ tipo: 'sugerencia', created_at: haceDias(30) })
-    expect(esActividadDeTablon(m, AHORA)).toBe(true)
-  })
-
-  it('sugerencia de 31 días → false (sale del tablón principal)', () => {
+  it('sugerencia SIN fecha de fin de 31 días → true (ya no hay regla del mes, v1.60.0)', () => {
     const m = mkMensaje({ tipo: 'sugerencia', created_at: haceDias(31) })
-    expect(esActividadDeTablon(m, AHORA)).toBe(false)
+    expect(esActividadDeTablon(m, AHORA)).toBe(true)
   })
 
-  it('sugerencia de 31 días pero EDITADA ayer → true (resucita)', () => {
-    const m = mkMensaje({ tipo: 'sugerencia', created_at: haceDias(31), updated_at: haceDias(1) })
+  it('sugerencia SIN fecha de fin de 2 años → true (no desaparece nunca)', () => {
+    const m = mkMensaje({ tipo: 'sugerencia', created_at: haceDias(730) })
     expect(esActividadDeTablon(m, AHORA)).toBe(true)
+  })
+
+  it('sugerencia con fecha de fin HOY a las 23:59:59 → true (se ve todo ese día)', () => {
+    const m = mkMensaje({ tipo: 'sugerencia', created_at: haceDias(5), expira_at: '2026-09-06T23:59:59Z' })
+    expect(esActividadDeTablon(m, AHORA)).toBe(true)
+  })
+
+  it('sugerencia con fecha de fin FUTURA → true aunque tenga 60 días (v1.60.0)', () => {
+    const m = mkMensaje({ tipo: 'sugerencia', created_at: haceDias(60), expira_at: new Date(AHORA + 3 * 864e5).toISOString() })
+    expect(esActividadDeTablon(m, AHORA)).toBe(true)
+  })
+
+  it('sugerencia con fecha de fin PASADA → false aunque se editara ayer', () => {
+    const m = mkMensaje({ tipo: 'sugerencia', created_at: haceDias(10), updated_at: haceDias(1), expira_at: haceDias(2) })
+    expect(esActividadDeTablon(m, AHORA)).toBe(false)
   })
 
   it('incidencia CERRADA (expira_at en el pasado) → false, sale del tablón', () => {

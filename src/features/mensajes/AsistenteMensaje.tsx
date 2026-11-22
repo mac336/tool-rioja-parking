@@ -173,7 +173,9 @@ export function AsistenteMensaje({ origen, tipos, tipoInicial, edicion, onCerrar
         const payload = {
           tipo: form.tipo, titulo: form.titulo.trim(), cuerpo: form.cuerpo.trim(),
           expira_at: form.expira ? new Date(`${form.expira}T23:59:59`).toISOString() : null,
-          firma: eligeFirma ? form.firma : null,
+          // La sugerencia lleva AUTOR, no firma: al editarla se conserva la que
+          // tuviera (normalmente ninguna) en vez de estamparle «Administrador».
+          firma: form.tipo === 'sugerencia' && form.id ? (edicion?.firma ?? null) : eligeFirma ? form.firma : null,
           estilo,
           importancia: admiteImportancia ? (form.importancia || null) : null,
           grado: form.grado === '' ? null : form.grado,
@@ -317,7 +319,7 @@ export function AsistenteMensaje({ origen, tipos, tipoInicial, edicion, onCerrar
 
               {origen === 'gestion' && (
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="caduca" className="text-[13px] font-semibold text-muted">Caduca el (opcional)</label>
+                  <label htmlFor="caduca" className="text-[13px] font-semibold text-muted">{form.tipo === 'sugerencia' ? 'Fecha de fin (opcional)' : 'Caduca el (opcional)'}</label>
                   <div className="flex items-center gap-2">
                     <input id="caduca" type="date" min={hoyStr()} value={form.expira} onChange={(e) => setForm({ ...form, expira: e.target.value })}
                       className="min-h-[48px] flex-1 rounded-[14px] border border-border bg-surface px-3.5 text-[15px] text-ink shadow-neu-inset focus:border-primary focus:outline-none" />
@@ -328,6 +330,9 @@ export function AsistenteMensaje({ origen, tipos, tipoInicial, edicion, onCerrar
                       </button>
                     )}
                   </div>
+                  {form.tipo === 'sugerencia' && (
+                    <p className="text-[12px] text-faint">Hasta ese día se ve en el tablón de Inicio. Sin fecha, no sale nunca del tablón. En Servicios → Sugerencias sigue siempre, con sus me gusta.</p>
+                  )}
                 </div>
               )}
 
@@ -399,8 +404,11 @@ export function AsistenteMensaje({ origen, tipos, tipoInicial, edicion, onCerrar
               {origen === 'gestion' && (form.tipo === 'aviso' || form.tipo === 'incidencia') && (
                 <div><span className="text-muted">Importancia:</span> {IMPORTANCIAS.find((i) => i.valor === form.importancia)?.label ?? 'Normal'}</div>
               )}
-              {origen === 'gestion' && eligeFirma && <div><span className="text-muted">De parte de:</span> {form.firma}</div>}
-              <div><span className="text-muted">Caduca:</span> {form.expira || 'sin caducidad'}</div>
+              {origen === 'gestion' && eligeFirma && form.tipo !== 'sugerencia' && <div><span className="text-muted">De parte de:</span> {form.firma}</div>}
+              <div><span className="text-muted">{form.tipo === 'sugerencia' ? 'Fin:' : 'Caduca:'}</span> {form.expira || (form.tipo === 'sugerencia' ? 'sin fecha de fin' : 'sin caducidad')}</div>
+              {form.id && form.tipo === 'sugerencia' && (edicion?.likes ?? 0) > 0 && (
+                <div className="text-[12.5px] text-faint">{edicion!.likes === 1 ? 'Conserva su me gusta.' : `Conserva sus ${edicion!.likes} me gusta.`}</div>
+              )}
               {!aspectoLibre && (
                 <div><span className="text-muted">Aspecto:</span> {TEMPORADAS[ASPECTO_FIJO[form.tipo]!.estilo].etiqueta} · {PASTELES[ASPECTO_FIJO[form.tipo]!.color]?.etiqueta} <span className="text-faint">(fijo para este tipo)</span></div>
               )}

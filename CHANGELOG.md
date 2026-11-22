@@ -3,13 +3,28 @@
 Cambios funcionales relevantes, más recientes arriba. Cada entrada nueva se añade
 al implementar el cambio (ver `CLAUDE.md` → Forma de trabajo).
 
+## 2026-11-22
+
+- **v1.60.0 · Las sugerencias ya se pueden editar desde Gestión → Mensajes**,
+  como el resto de mensajes: **título, texto, fecha de fin y prioridad**. Es una
+  **edición del mismo mensaje** (no se borra y se vuelve a crear), así que
+  **conserva todos sus me gusta**. La firma no se toca: la sugerencia sigue
+  mostrando a quien la propuso.
+  - **Se retira la regla del mes** en el tablón de Inicio: una sugerencia
+    **sin fecha de fin ya no desaparece nunca**. **Con fecha de fin**, sale
+    hasta ese día (incluido) y después deja de verse en Inicio. En Servicios →
+    Sugerencias se ve «Abierta hasta el …» o «Terminó el …», y sigue
+    pudiéndose votar siempre.
+  - Sin cambios en la BD: la RLS ya permitía editar a quien tiene
+    `publicar_sugerencia`.
+
+## 2026-09-24
+
 - **v1.59.1 · Los consejos se van relevando solos cada 20 segundos**, con un
   fundido suave, en vez de cambiar solo al entrar en la portada. Se **detiene con
   la app en segundo plano** (no gasta batería ni consume rotación sin que nadie
   lo lea) y respeta «reducir movimiento». Los consejos se piden **una sola vez
   por sesión**: el relevo trabaja sobre la lista ya descargada y no toca la red.
-
-## 2026-09-24
 
 - **v1.59.0 · Consejos de convivencia en el hueco de la portada (mig. 0064):**
   cuando un vecino abre la app y **no tiene nada que mirar** (ni turno de

@@ -8,14 +8,10 @@ import type { Mensaje } from '@/types'
 const DIA_MS = 864e5
 export const DOS_DIAS_MS = 2 * DIA_MS
 
-// Petición del usuario (2026-09-06): pasado "más de 1 mes" la sugerencia deja de
-// verse en el tablón principal de Inicio, pero sigue visible y votable en
-// Servicios → Sugerencias. "1 mes" = 30 DÍAS NATURALES (no mes de calendario),
-// contados desde la fecha de ACTIVIDAD (created_at o, si es más tarde, la
-// última edición): si el vecino edita su sugerencia pasado ese plazo, vuelve a
-// contar como reciente y "resucita" en el tablón de Inicio.
-export const DIAS_SUGERENCIA_EN_TABLON = 30
-const MS_SUGERENCIA_EN_TABLON = DIAS_SUGERENCIA_EN_TABLON * DIA_MS
+// Sugerencias (decisión del usuario, 2026-11-22, v1.60.0): se RETIRA la regla
+// del mes (30 días desde la actividad, 2026-09-06). Sin fecha de fin la
+// sugerencia NO desaparece nunca del tablón de Inicio; con fecha de fin
+// (`expira_at`, 23:59:59 de ese día) deja de salir cuando se pasa.
 
 /** Fecha de actividad = la más reciente entre creación y edición (mig. 0042):
  *  al editar un mensaje "resucita" en el tablón de Inicio. */
@@ -25,9 +21,9 @@ export function fechaActividad(m: Pick<Mensaje, 'created_at' | 'updated_at'>): n
 
 /** ¿Cuenta este mensaje como "actividad reciente" del tablón de Inicio?
  *  - incidencia: SIEMPRE (sin cambios).
- *  - sugerencia: solo mientras esté dentro de `DIAS_SUGERENCIA_EN_TABLON` desde
- *    su fecha de actividad; pasado ese plazo se oculta AQUÍ (sigue en
- *    Servicios → Sugerencias, con sus votos).
+ *  - sugerencia: con fecha de fin (`expira_at`) → hasta ese día; sin ella,
+ *    SIEMPRE. Pasada la fecha se oculta AQUÍ (sigue en Servicios →
+ *    Sugerencias, con sus votos).
  *  - aviso/anuncio: con `expira_at` → hasta que caduca; sin caducidad → solo
  *    mientras son recientes (2 días).
  *  - resto: recientes (2 días). */
@@ -38,7 +34,11 @@ export function esActividadDeTablon(m: Mensaje, ahora: number): boolean {
   if (m.tipo === 'incidencia') {
     return m.expira_at ? new Date(m.expira_at).getTime() >= ahora : true
   }
-  if (m.tipo === 'sugerencia') return ahora - fechaActividad(m) <= MS_SUGERENCIA_EN_TABLON
+  // Sugerencia: con fecha de fin (`expira_at`, editable desde Gestión →
+  // Mensajes, v1.60.0) se ve hasta ese día; sin ella, siempre.
+  if (m.tipo === 'sugerencia') {
+    return m.expira_at ? new Date(m.expira_at).getTime() >= ahora : true
+  }
 
   const reciente = ahora - fechaActividad(m) <= DOS_DIAS_MS
   if (m.tipo === 'aviso' || m.tipo === 'anuncio') {

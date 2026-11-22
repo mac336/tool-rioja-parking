@@ -80,6 +80,11 @@ export function SugerenciasPage() {
                 <div className="min-w-0 flex-1">
                   <h3 className="text-[15px] font-bold leading-tight text-ink">{m.titulo}</h3>
                   <p className="mt-1 whitespace-pre-wrap text-[13.5px] leading-snug text-muted">{m.cuerpo}</p>
+                  {m.expira_at && (
+                    <p className="mt-1 text-[12px] font-semibold" style={{ color: LILA }}>
+                      {new Date(m.expira_at).getTime() >= Date.now() ? 'Abierta hasta el' : 'Terminó el'} {fechaCorta(m.expira_at)}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">

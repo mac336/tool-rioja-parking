@@ -53,9 +53,15 @@ lee quien puede ver ese tipo.
 
 - **4 pestañas** (Avisos / Anuncios / Incidencias / Sugerencias) con **contador**.
 - Muestra la lista del tipo seleccionado. La gestión ve el botón **Nuevo** y
-  puede editar/borrar cada tarjeta. La pestaña **Sugerencias es de solo
-  lectura** (las envían los vecinos; se aprueban en Gestión → Publicaciones) —
-  solo permite borrar.
+  puede editar/borrar cada tarjeta. En la pestaña **Sugerencias** no hay
+  botón Nuevo (las envían los vecinos y se aprueban en Gestión → Publicaciones;
+  el alta directa está en Servicios → Sugerencias), pero quien tiene
+  `publicar_sugerencia` **puede editarlas** (v1.60.0): **título, texto, fecha de
+  fin y prioridad**. Editar es un **UPDATE del mismo mensaje** (mismo `id`), así
+  que **conserva sus likes** (`mensaje_likes` cuelga de ese id). No cambia el
+  tipo, ni las fotos, ni el aspecto (fijo «Idea» lila), ni la importancia
+  (siempre normal); la **firma se conserva** tal cual (la sugerencia muestra a
+  su autor, no firma). El resumen avisa: «Conserva sus N me gusta».
 - Alta/edición **paso a paso** (asistente, como reservas): tipo → título →
   mensaje → **importancia** (solo aviso/incidencia) → **firma** → **opciones**
   (caducidad con papelera + estilo de temporada + **color pastel** + **prioridad
@@ -92,22 +98,23 @@ pinchadas con chincheta**, una **pila por tipo**:
 ### Filtro de "Actividad reciente" (solo Inicio)
 
 - **Incidencias:** siempre.
-- **Sugerencias:** solo mientras tengan **≤ 30 días naturales** desde su fecha
-  de actividad (decisión del usuario, 2026-09-06: *"una vez que pase más de 1
-  mes, las ocultes del tablón principal"*). Pasado ese plazo se ocultan **solo
-  del tablón de Inicio**: siguen visibles (con autor y **votables**, mismos
-  likes de `mensaje_likes`) en **Servicios → Sugerencias**, que no usa este
-  filtro y siempre lista TODAS las sugerencias.
+- **Sugerencias:** con **fecha de fin** (`expira_at`, fijada al crearla
+  directo o editable desde Gestión → Mensajes) → se ven **hasta ese día**
+  (23:59:59) y después salen del tablón de Inicio, aunque se editen. **Sin**
+  fecha de fin → **no desaparecen nunca** del tablón de Inicio (decisión del
+  usuario, 2026-11-22, v1.60.0: se retira la regla del mes de 2026-09-06). Una
+  vez pasada su fecha siguen visibles (con autor y **votables**, mismos likes
+  de `mensaje_likes`) en **Servicios → Sugerencias**, que no usa este filtro y
+  siempre lista TODAS las sugerencias.
 - **Avisos y anuncios:** con fecha de **caducidad** → **hasta que caducan**;
   **sin** caducidad → solo mientras son **recientes** (2 días).
 - **"Reciente"/"actividad" cuenta desde la última actividad** (creación o
   **edición**): al **editar** un mensaje, su `updated_at` se actualiza
-  (trigger, mig. 0042) y el mensaje **reaparece** en Inicio — para una
-  sugerencia esto también vale como "resucitar": si el vecino la edita pasados
-  los 30 días, vuelve a contar como reciente y reaparece en el tablón.
+  (trigger, mig. 0042) y el mensaje **reaparece** en Inicio. A las sugerencias
+  no les afecta: dependen solo de su fecha de fin.
 - Implementación: función pura `esActividadDeTablon(mensaje, ahora)` +
   `fechaActividad(mensaje)` en `src/features/mensajes/actividadTablon.ts`
-  (constante `DIAS_SUGERENCIA_EN_TABLON = 30`), con test unitario
+  con test unitario
   (`tests/actividadTablon.test.ts`). `HomePage.tsx` la usa para construir la
   lista que recibe `TablonGadget`.
 
@@ -229,7 +236,11 @@ tablón). A diferencia de los demás:
 - **Se muestra el autor** (nombre + piso) en el post-it y en el visor.
 - **Likes: uno por vivienda** (`mensaje_likes`, RLS: piso real, sobre sugerencia
   publicada). Botón de like con contador en el visor del tablón; `alternarLike`.
-- NO tiene fechas (como la incidencia).
+- Fecha de **fin opcional** (`expira_at`, v1.60.0): se fija al crearla
+  directo o al editarla en Gestión → Mensajes. Marca hasta cuándo sale en el
+  tablón de Inicio y se muestra en Servicios → Sugerencias («Abierta hasta el
+  …» / «Terminó el …»). **No** cierra los likes ni la quita de Servicios →
+  Sugerencias.
 
 La pantalla **Servicios → Sugerencias** es el **tablón de estas sugerencias**:
 lista las aprobadas (autor + me gusta) y el **administrador** puede añadir una

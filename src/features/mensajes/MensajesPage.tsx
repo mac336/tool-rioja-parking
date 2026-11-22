@@ -84,6 +84,7 @@ export function MensajesPage() {
         {tab === 'sugerencia' && items.length > 0 && (
           <p className="rounded-[12px] bg-surface-2 px-3 py-2 text-[12.5px] text-muted">
             Las sugerencias las publican los vecinos desde el buzón. Para aprobarlas o rechazarlas ve a <b>Gestión → Publicaciones</b>.
+            Aquí puedes <b>editarlas</b> (título, texto, fecha de fin y prioridad) sin que pierdan sus me gusta.
           </p>
         )}
         {tab === CADUCADOS && items.length > 0 && (
@@ -101,7 +102,9 @@ export function MensajesPage() {
         {items.map((m) => (
           <div key={m.id} className="flex flex-col gap-1">
             <MensajeCard m={m} color={msgColors[m.tipo]}
-              onEdit={puedePublicarTipo(user.rol, m.tipo) && m.tipo !== 'sugerencia' ? (x) => setAsistente({ edicion: x }) : undefined}
+              /* Editar es un UPDATE del mismo mensaje (mismo id): en una sugerencia
+                 conserva sus likes, que cuelgan de ese id (v1.60.0). */
+              onEdit={puedePublicarTipo(user.rol, m.tipo) ? (x) => setAsistente({ edicion: x }) : undefined}
               onDelete={puedePublicarTipo(user.rol, m.tipo) ? borrar : undefined} />
             {/* «Cerrada»: solo en incidencias ABIERTAS. Las incidencias no caducan
                 solas, así que sin esto no había forma de retirar una ya resuelta. */}

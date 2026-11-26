@@ -23,7 +23,7 @@ export const {
   listVecinos, suspenderVecino, cambiarRolVecino, editarVecino, darDeBajaVecino, eliminarVecinoDefinitivo, crearVecinoDirecto, statsAcceso, statsAccesoPorVivienda, viviendasInquilino, contarSolicitudesPendientes, registrarPwa, registrarVersion, avisarActualizacion,
   listRolePermisos, setRolePermiso, listSugerencias,
   guardarSuscripcionPush, quitarSuscripcionPush, probarPush,
-  listMensajes, crearMensaje, editarMensaje, borrarMensaje, cerrarMensaje, crearPublicacion, misPublicaciones, publicacionesGestion, moderarPublicacion, alternarLike,
+  listMensajes, listMensajesGestion, cambiarVisibilidad, cambiarPopup, popupsLeidos, marcarPopupLeido, lecturaPopup, crearMensaje, editarMensaje, borrarMensaje, cerrarMensaje, crearPublicacion, misPublicaciones, publicacionesGestion, moderarPublicacion, alternarLike,
   listComentarios, contarComentarios, crearComentario, borrarComentario, reportarComentario,
   listConsejos, listConsejosGestion, crearConsejo, editarConsejo, borrarConsejo,
   listHilos, getHilo, crearHilo, crearHiloComoGestion, listDirectorio, responderHilo, cerrarHilo, borrarHilo, convertirEnMensaje,

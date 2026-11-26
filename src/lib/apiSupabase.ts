@@ -27,7 +27,7 @@ export {
 export { listRolePermisos, setRolePermiso } from './db/permisos'
 export { listSugerencias } from './db/sugerencias'
 export { guardarSuscripcionPush, quitarSuscripcionPush, probarPush } from './db/push'
-export { listMensajes, crearMensaje, editarMensaje, borrarMensaje, cerrarMensaje, crearPublicacion, misPublicaciones, publicacionesGestion, moderarPublicacion, alternarLike } from './db/mensajes'
+export { listMensajes, listMensajesGestion, cambiarVisibilidad, cambiarPopup, popupsLeidos, marcarPopupLeido, lecturaPopup, crearMensaje, editarMensaje, borrarMensaje, cerrarMensaje, crearPublicacion, misPublicaciones, publicacionesGestion, moderarPublicacion, alternarLike } from './db/mensajes'
 export { listComentarios, contarComentarios, crearComentario, borrarComentario, reportarComentario } from './db/comentarios'
 export { listConsejos, listConsejosGestion, crearConsejo, editarConsejo, borrarConsejo } from './db/consejos'
 export { listHilos, getHilo, crearHilo, crearHiloComoGestion, listDirectorio, responderHilo, cerrarHilo, borrarHilo, convertirEnMensaje } from './db/buzon'

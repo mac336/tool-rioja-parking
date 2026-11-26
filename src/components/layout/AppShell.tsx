@@ -7,6 +7,7 @@ import { Toaster } from './Toaster'
 import { InstallPrompt } from '@/components/InstallPrompt'
 import { NotificationsPrompt } from '@/components/NotificationsPrompt'
 import { VerComoBar } from '@/components/VerComoBar'
+import { PopupMensajes } from '@/features/mensajes/PopupMensajes'
 
 /** Layout de nivel superior: altura fija de ventana; SOLO el contenido (main)
  *  scrollea. La cabecera (sticky dentro de main) y el menú (Sidebar/TabBar, fuera
@@ -25,6 +26,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <InstallPrompt />
       <NotificationsPrompt />
+      {/* Mensajes marcados como popup por la gestión (mig. 0066). */}
+      <PopupMensajes />
       <Toaster />
     </div>
   )

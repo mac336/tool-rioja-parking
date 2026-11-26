@@ -3,6 +3,33 @@
 Cambios funcionales relevantes, más recientes arriba. Cada entrada nueva se añade
 al implementar el cambio (ver `CLAUDE.md` → Forma de trabajo).
 
+## 2026-11-26
+
+- **v1.61.0 · Solo el administrador edita o borra mensajes de otros, botón «ojo»
+  y popup al entrar (migs. 0065 y 0066).**
+  - **Permiso nuevo «Editar y borrar mensajes de otros»**
+    (`gestionar_mensajes_ajenos`), para avisos, anuncios, incidencias y
+    sugerencias. Hoy solo lo tiene el administrador. «Publicar …» sigue dejando
+    publicar directo, pero ya **solo deja editar y borrar lo propio**; y quien
+    aprueba publicaciones ya solo aprueba o rechaza lo **pendiente**. Antes,
+    cualquier vecino (que en producción tiene los cuatro «Publicar») podía
+    reescribir o borrar los mensajes de otros, incluso un aviso firmado
+    «Administrador». Lo imponen las reglas de la base de datos, no solo la
+    pantalla.
+  - **Ojo (visible / no visible)**: el administrador puede ocultar un mensaje
+    sin borrarlo. Los vecinos dejan de verlo en el tablón, en Inicio, en
+    Sugerencias y en sus comentarios; él lo sigue viendo atenuado con «NO
+    VISIBLE». Los «me gusta» y comentarios se conservan.
+  - **Mostrar como popup**: un mensaje sale en una ventana al entrar en la app
+    hasta que cada persona pulsa «Entendido» (una vez por persona, sin
+    desmarcar). Deja de salir con su fecha de fin, al apagarlo o al ocultarlo.
+    No le sale a quien lo publicó; varios a la vez van en cola (máx. 3,
+    urgentes primero). El administrador ve «Leído por N de M personas · X de Y
+    pisos». En «Ver como» se ve de muestra y el «Entendido» no cuenta.
+  - **Acciones de cada tarjeta en un botón ⋯**: Editar, «Visible para los
+    vecinos», «Mostrar como popup», «Marcar como cerrada» y «Borrar…» aparte,
+    en rojo. Sustituye al lápiz y la papelera sueltos, que no cabían en móvil.
+
 ## 2026-11-22
 
 - **v1.60.0 · Las sugerencias ya se pueden editar desde Gestión → Mensajes**,

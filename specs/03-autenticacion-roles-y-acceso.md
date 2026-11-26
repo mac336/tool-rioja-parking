@@ -115,14 +115,21 @@ no solo en la interfaz.
   - **Tablón — por tipo** (mig. 0038/0040, ver `specs/16`):
     - `ver_<tipo>` — ver ese tipo en el tablón (`ver_aviso`, `ver_anuncio`,
       `ver_incidencia`, `ver_sugerencia`).
-    - `publicar_<tipo>` — crear y editar/borrar ese tipo (`publicar_aviso`, …).
+    - `publicar_<tipo>` — publicar ese tipo y editar/borrar **lo suyo**
+      (`publicar_aviso`, …). Desde v1.61.0 **no** da tocar mensajes de otros.
       ⚠️ **Publica DIRECTO, saltándose la aprobación**: la RLS `msg_ins` acepta
       `estado='publicado'` cuando `puede_publicar_tipo()` es cierto, y quien lo
       tiene ve la celda **Mensajes** en Servicios (`soloPublica` en la Home). Sin
       este permiso, lo que el vecino escriba desde el buzón queda **pendiente**.
       El texto del panel de Permisos lo dice explícitamente (v1.54.1): antes
       ponía solo «Crear y editar», que no dejaba ver la consecuencia.
-    - `aprobar_incidencias` / `aprobar_anuncios` — moderar las que envían vecinos.
+    - `aprobar_incidencias` / `aprobar_anuncios` — moderar las que envían vecinos
+      (aprobar/rechazar lo **pendiente**; desde la 0065 ya no da editar ni borrar
+      lo publicado).
+    - `gestionar_mensajes_ajenos` — **«Editar y borrar mensajes de otros»** (mig.
+      0065): editar, borrar, ocultar con el ojo y poner en popup los mensajes de
+      OTRAS personas, en los cuatro tipos. **Solo app_admin** (implícito); la
+      migración no lo da a ningún rol. Ver `specs/16`.
   - **Reservas** (ver `specs/07`):
     - `realizar_reservas` — reservar zonas comunes.
     - `reservar_otras_viviendas` — reservar a nombre de otra vivienda (p. ej. conserje).
@@ -153,7 +160,8 @@ no solo en la interfaz.
   `reservar_otras_viviendas`), usa el buzón y escribe a vecinos. El **inquilino** =
   como el vecino **menos** `ver_mi_comunidad`, `ver_sugerencia` y `votar_encuestas`.
   `gestionar_calendario` = presidente/vicepresidente/administrador_finca/junta
-  (mig. 0056). Ya **no** existen `publicar_mensajes` ni `aprobar_reservas`
+  (mig. 0056). `gestionar_mensajes_ajenos` = nadie (solo app_admin, implícito;
+  mig. 0065). Ya **no** existen `publicar_mensajes` ni `aprobar_reservas`
   (retirados en v1.26.0).
 
 > Operaciones sensibles (rol, estado, alta) → **Edge Functions con service_role**

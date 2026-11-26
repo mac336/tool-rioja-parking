@@ -1,16 +1,18 @@
 import { useState } from 'react'
-import { Plus, Archive, CircleCheck } from 'lucide-react'
+import { Plus, Archive } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
 import { EmptyState, ErrorState, SkeletonList, cx } from '@/components/ui'
 import { useAsync } from '@/lib/useAsync'
 import { TTL } from '@/lib/cache'
 import { useApp } from '@/store'
-import { puedePublicarTipo, tiposQueVe, esAppAdmin } from '@/lib/roles'
-import { listMensajes, borrarMensaje, cerrarMensaje } from '@/lib/api'
+import { puedePublicarTipo, tiposQueVe, esAppAdmin, puedeGestionarMensajesAjenos } from '@/lib/roles'
+import { listMensajes, listMensajesGestion, borrarMensaje, cerrarMensaje, cambiarVisibilidad, cambiarPopup } from '@/lib/api'
 import type { Mensaje, MensajeTipo } from '@/types'
 import { MensajeCard } from './MensajeCard'
 import { AsistenteMensaje } from './AsistenteMensaje'
 import { esActividadDeTablon } from './actividadTablon'
+import { accionesMensaje, algunaAccion } from './accionesMensaje'
+import { MenuAccionesMensaje } from './MenuAccionesMensaje'
 
 // Orden fijo de las pestañas. Las visibles y las creables dependen de los
 // PERMISOS POR TIPO del rol. El alta y la edición las lleva AsistenteMensaje,
@@ -25,10 +27,14 @@ const CADUCADOS = '__caducados' as const
 type Tab = MensajeTipo | typeof CADUCADOS
 
 export function MensajesPage() {
-  const { user, msgColors, toast } = useApp()
+  const { user, rolReal, msgColors, toast } = useApp()
   const tabsVisibles = ORDEN.filter((t) => tiposQueVe(user.rol).includes(t))
   const creables = ORDEN.filter((t) => t !== 'sugerencia' && puedePublicarTipo(user.rol, t))
-  const { data, state, refetch } = useAsync(listMensajes, [], { key: 'mensajes', ttlMs: TTL.mensajes })
+  // Quien gestiona mensajes ajenos ve también lo OCULTO con el ojo (atenuado).
+  const gestor = puedeGestionarMensajesAjenos(user.rol)
+  const { data, state, refetch } = useAsync(gestor ? listMensajesGestion : listMensajes, [gestor],
+    { key: gestor ? 'mensajes-gestion' : 'mensajes', ttlMs: TTL.mensajes })
+  const [menuDe, setMenuDe] = useState<string | null>(null)
 
   const verCaducados = esAppAdmin(user.rol)
   const [tab, setTab] = useState<Tab>(tabsVisibles[0] ?? 'aviso')
@@ -48,6 +54,17 @@ export function MensajesPage() {
 
   const ahora = Date.now()
   const fueraDelTablon = (m: Mensaje) => !esActividadDeTablon(m, ahora)
+  const accionesDe = (m: Mensaje) => accionesMensaje(m, { rol: user.rol, userId: user.id, verComo: !!rolReal, abierta: !fueraDelTablon(m) })
+
+  const visibilidad = async (m: Mensaje, visible: boolean) => {
+    try { await cambiarVisibilidad(m.id, visible); toast(visible ? 'Visible para los vecinos' : 'Oculto: los vecinos ya no lo ven', 'ok'); refetch() }
+    catch { toast('No se pudo cambiar la visibilidad', 'error') }
+  }
+  const popup = async (m: Mensaje, on: boolean) => {
+    try { await cambiarPopup(m.id, on); toast(on ? 'Saldrá como popup al entrar' : 'Ya no sale como popup', 'ok'); refetch() }
+    catch { toast('No se pudo cambiar el popup', 'error') }
+  }
+  const mensajeMenu = menuDe ? (data ?? []).find((x) => x.id === menuDe) ?? null : null
   const caducados = (data ?? []).filter(fueraDelTablon)
   const conteo = (t: Tab) => t === CADUCADOS ? caducados.length : (data ?? []).filter((m) => m.tipo === t).length
   const items = tab === CADUCADOS ? caducados : (data ?? []).filter((m) => m.tipo === tab)
@@ -84,7 +101,7 @@ export function MensajesPage() {
         {tab === 'sugerencia' && items.length > 0 && (
           <p className="rounded-[12px] bg-surface-2 px-3 py-2 text-[12.5px] text-muted">
             Las sugerencias las publican los vecinos desde el buzón. Para aprobarlas o rechazarlas ve a <b>Gestión → Publicaciones</b>.
-            Aquí puedes <b>editarlas</b> (título, texto, fecha de fin y prioridad) sin que pierdan sus me gusta.
+            {gestor && <>Desde el botón ⋯ puedes <b>editarlas</b> (título, texto, fecha de fin y prioridad) sin que pierdan sus me gusta.</>}
           </p>
         )}
         {tab === CADUCADOS && items.length > 0 && (
@@ -99,24 +116,26 @@ export function MensajesPage() {
               : tab === 'sugerencia' ? 'Las sugerencias las envían los vecinos desde el buzón y se aprueban en Publicaciones.'
               : creables.includes(tab as MensajeTipo) ? 'Pulsa “Nuevo” para publicar uno.' : 'No hay nada por ahora.'} />
         )}
+        {/* Acciones en el botón ⋯ de cada tarjeta (v1.61.0). Mensajes de OTROS:
+            solo con `gestionar_mensajes_ajenos`; lo PROPIO, si puede publicar
+            ese tipo (mig. 0065). En «Ver como» nada cuenta como propio. */}
         {items.map((m) => (
-          <div key={m.id} className="flex flex-col gap-1">
-            <MensajeCard m={m} color={msgColors[m.tipo]}
-              /* Editar es un UPDATE del mismo mensaje (mismo id): en una sugerencia
-                 conserva sus likes, que cuelgan de ese id (v1.60.0). */
-              onEdit={puedePublicarTipo(user.rol, m.tipo) ? (x) => setAsistente({ edicion: x }) : undefined}
-              onDelete={puedePublicarTipo(user.rol, m.tipo) ? borrar : undefined} />
-            {/* «Cerrada»: solo en incidencias ABIERTAS. Las incidencias no caducan
-                solas, así que sin esto no había forma de retirar una ya resuelta. */}
-            {m.tipo === 'incidencia' && !fueraDelTablon(m) && puedePublicarTipo(user.rol, 'incidencia') && (
-              <button type="button" onClick={() => void cerrar(m)}
-                className="self-start rounded-pill border border-border bg-surface px-3 py-1 text-[12.5px] font-bold text-muted hover:bg-surface-2">
-                <span className="flex items-center gap-1.5"><CircleCheck size={14} /> Marcar como cerrada</span>
-              </button>
-            )}
-          </div>
+          <MensajeCard key={m.id} m={m} color={msgColors[m.tipo]}
+            onMenu={algunaAccion(accionesDe(m)) ? (x) => setMenuDe(x.id) : undefined} />
         ))}
       </Page>
+      {mensajeMenu && (
+        <MenuAccionesMensaje m={mensajeMenu} acciones={accionesDe(mensajeMenu)} abierta={!fueraDelTablon(mensajeMenu)}
+          onCerrarMenu={() => setMenuDe(null)}
+          /* Editar es un UPDATE del mismo mensaje (mismo id): en una sugerencia
+             conserva sus likes, que cuelgan de ese id (v1.60.0). */
+          onEditar={() => setAsistente({ edicion: mensajeMenu })}
+          onVisible={(v) => visibilidad(mensajeMenu, v)}
+          onPopup={(on) => popup(mensajeMenu, on)}
+          /* «Cerrada»: solo incidencias ABIERTAS; no caducan solas (v1.56.0). */
+          onCerrarIncidencia={() => void cerrar(mensajeMenu)}
+          onBorrar={() => void borrar(mensajeMenu)} />
+      )}
       {/* Alta y edición: el asistente ÚNICO, compartido con Buzón y Sugerencias. */}
       {asistente && (
         <AsistenteMensaje

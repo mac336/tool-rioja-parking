@@ -27,9 +27,11 @@ permisos por tipo (personalizables, ver `specs/03`):
 
 - **`ver_<tipo>`** — ver ese tipo en el tablón. Por defecto todos ven avisos e
   incidencias; anuncios y sugerencias los ven todos **menos el conserje**.
-- **`publicar_<tipo>`** — crear y **editar/borrar** ese tipo. Por defecto la
-  gestión publica los cuatro tipos; el **conserje** solo **avisos e
-  incidencias**. (Retirado el permiso único `publicar_mensajes`.)
+- **`publicar_<tipo>`** — publicar ese tipo **directo** y editar/borrar lo
+  **suyo**. Por defecto la gestión publica los cuatro tipos; el **conserje**
+  solo **avisos e incidencias**. (Retirado el permiso único
+  `publicar_mensajes`.) Desde v1.61.0 **ya no** da editar/borrar mensajes de
+  otros: eso es `gestionar_mensajes_ajenos` (ver la sección siguiente).
 
 El vecino envía **propuestas moderadas** (ver "Publicaciones de vecinos");
 aprobarlas requiere `aprobar_incidencias`/`aprobar_anuncios`. La pantalla de
@@ -37,6 +39,71 @@ Mensajes solo muestra las **pestañas** de los tipos que el rol puede ver, y el
 botón **Nuevo** solo para los tipos que puede publicar. La seguridad la impone la
 RLS (`mensajes`, migraciones 0012/0031/0034/0040): un mensaje publicado solo lo
 lee quien puede ver ese tipo.
+
+## Mensajes de otros, «ojo» y popup (v1.61.0, migs. 0065/0066)
+
+Decisión del usuario (2026-11-26): *«crea un nuevo permiso que evite que otros
+roles puedan modificar o eliminar anuncios. Solo el administrador tendrá el
+permiso para hacerlo por ahora»*. Antes, `publicar_<tipo>` daba editar/borrar
+**cualquier** mensaje de ese tipo, y moderar (`aprobar_*`) daba editar/borrar
+cualquiera; en producción el `vecino` tiene los cuatro `publicar_*`, así que
+cualquier vecino podía reescribir un aviso firmado «Administrador».
+
+**Quién puede qué** (lo impone la RLS `msg_upd`/`msg_del` de la 0065; la
+interfaz lo refleja con `accionesMensaje`):
+
+| | Lo de otros | Lo propio publicado | Ojo / popup |
+|---|---|---|---|
+| `gestionar_mensajes_ajenos` (hoy solo app_admin) | editar, borrar | editar, borrar | sí |
+| `publicar_<tipo>` | — | editar, borrar | no |
+| moderar (`aprobar_*`) | solo aprobar/rechazar lo **pendiente** | — | no |
+| autor sin permiso | — | — (sus borradores sí; borrar lo no publicado) | no |
+
+- **`gestionar_mensajes_ajenos`** — «Editar y borrar mensajes de otros». Vale
+  para los **cuatro tipos**. La migración **no lo siembra** a ningún rol: el
+  app_admin lo tiene implícito (SUPERADMIN) y se puede dar a otro rol en
+  Gestión → Permisos.
+- **Ojo (visible / NO visible)** — columna `activo`. Oculto = los vecinos no lo
+  ven en el tablón, en Inicio, en Servicios → Sugerencias ni sus comentarios
+  (la RLS de lectura y la de comentarios ya exigían `activo`). Quien gestiona lo
+  sigue viendo en Gestión → Mensajes **atenuado** con la etiqueta **NO
+  VISIBLE**. Los **«me gusta» y comentarios se conservan** y vuelven al
+  mostrarlo. Un guard (`mensajes_guard_activo`) impide cambiarlo sin el permiso:
+  conserva el valor (y lo nuevo nace visible).
+- **Acciones de la tarjeta en un botón ⋯** (idea del usuario): abre una hoja
+  desde abajo con **Editar**, interruptor **«Visible para los vecinos»**,
+  interruptor **«Mostrar como popup»** (con el contador de leídos), **«Marcar
+  como cerrada»** (incidencias abiertas) y **«Borrar…»** aparte, en rojo y con
+  confirmación. Sustituye al lápiz y la papelera sueltos (no cabían en móvil
+  y la papelera quedaba pegada al lápiz). El ⋯ solo sale si hay alguna acción.
+- **«Ver como»**: nada cuenta como propio (el rol simulado no es autor de
+  nada), así que un «Vecino» simulado no ve ⋯ en ninguna tarjeta.
+
+### Popup al entrar (mig. 0066)
+
+Un mensaje marcado con **«Mostrar como popup»** sale en una ventana al entrar en
+la app (`PopupMensajes`, montado en el `AppShell`, por debajo del splash):
+
+- **Hasta pulsar «Entendido»** (único botón: ni cruz ni toque fuera). Se guarda
+  **por persona** en `mensaje_leidos` (con su vivienda de ese momento) y **no se
+  puede desmarcar**. Si se decidiera contar por piso, basta con cambiar
+  `LEIDO_POR` en `popups.ts` (la RLS ya deja ver los leídos de la propia vivienda).
+- **Deja de salir a todos** al llegar su **fecha de fin** (`expira_at`), al
+  **apagarlo** o al **ocultarlo** con el ojo (oculto = nunca popup; el
+  interruptor queda bloqueado mientras está oculto o fuera del tablón).
+- **No le sale a quien lo publicó.** Cada uno ve solo los **tipos que su rol
+  puede ver** (el inquilino no ve sugerencias).
+- **Varios a la vez**: en cola, uno detrás de otro («1 de 2»), **máximo 3**,
+  primero los **urgentes**, luego importantes, luego los más recientes.
+- **Sin push** ni campana. En la sugerencia, **solo «Entendido»** (sin ❤,
+  decisión del usuario).
+- **«Ver como»**: salen los del rol simulado (sin mirar autoría ni leídos) con
+  el aviso «Vista previa»; el «Entendido» **no se guarda**.
+- **Contador** en la hoja ⋯: «Leído por N de M personas · X de Y pisos». Público
+  = cuentas activas que pueden ver ese tipo, menos quien lo publicó y el tester
+  (RPC `popup_lectura`, solo con `gestionar_mensajes_ajenos`).
+- Poner/quitar el popup: solo `gestionar_mensajes_ajenos` (guard
+  `mensajes_guard_popup`, independiente del del ojo).
 
 ## Datos (`mensajes`)
 
@@ -46,17 +113,20 @@ lee quien puede ver ese tipo.
 | `titulo`, `cuerpo` | texto (1–140 / 1–4000) |
 | `firma` | quién firma: Administrador / Conserje / la Junta / una vivienda (0015). Aparece como firma manuscrita en el post-it |
 | `expira_at` | fecha de caducidad **opcional** (sobre todo avisos, 0014). En el formulario se prefija a **mañana** con papelera para quitarla |
-| `activo` | true = visible; se borra para retirarlo |
+| `activo` | **ojo**: true = visible para los vecinos; false = oculto (solo lo ve la gestión, atenuado). Solo lo cambia `gestionar_mensajes_ajenos` (mig. 0065) |
+| `popup` | «Mostrar como popup» al entrar (mig. 0066). Mismo permiso que el ojo. Leídos en `mensaje_leidos` (una fila por persona) |
 | `created_by`, `created_at` | autor y fecha |
 
 ## Pantalla "Mensajes"
 
 - **4 pestañas** (Avisos / Anuncios / Incidencias / Sugerencias) con **contador**.
-- Muestra la lista del tipo seleccionado. La gestión ve el botón **Nuevo** y
-  puede editar/borrar cada tarjeta. En la pestaña **Sugerencias** no hay
+- Muestra la lista del tipo seleccionado. Quien puede publicar ve el botón
+  **Nuevo**; las acciones de cada tarjeta van en su botón **⋯** según la tabla
+  de «Mensajes de otros» (v1.61.0). Quien gestiona mensajes ajenos ve también
+  los **ocultos** (atenuados, «NO VISIBLE»). En la pestaña **Sugerencias** no hay
   botón Nuevo (las envían los vecinos y se aprueban en Gestión → Publicaciones;
-  el alta directa está en Servicios → Sugerencias), pero quien tiene
-  `publicar_sugerencia` **puede editarlas** (v1.60.0): **título, texto, fecha de
+  el alta directa está en Servicios → Sugerencias), pero se pueden **editar**
+  (v1.60.0; desde v1.61.0 las ajenas solo con `gestionar_mensajes_ajenos`): **título, texto, fecha de
   fin y prioridad**. Editar es un **UPDATE del mismo mensaje** (mismo `id`), así
   que **conserva sus likes** (`mensaje_likes` cuelga de ese id). No cambia el
   tipo, ni las fotos, ni el aspecto (fijo «Idea» lila), ni la importancia
@@ -255,6 +325,9 @@ el **chat del buzón** (canal Desarrollador).
 - Una publicación **pendiente** (ya enviada a aprobar) **no la edita el autor**;
   solo la editan los moderadores. El autor puede **retirarla borrándola**
   (RLS `msg_upd`/`msg_del`, mig. 0034/0035).
+- Desde la 0065 la moderación **solo** alcanza a lo **pendiente** (aprobar o
+  rechazar). Lo ya publicado de otros solo lo edita o borra quien tenga
+  `gestionar_mensajes_ajenos`.
 
 ## Asistente único de alta (v1.54.0)
 
@@ -373,8 +446,9 @@ nativo** del móvil (Web Share API con ficheros: WhatsApp, Telegram, correo…).
 Las incidencias **no caducan solas** (`esActividadDeTablon` las devuelve siempre),
 así que hasta v1.56.0 no había forma de retirar una ya resuelta salvo borrarla:
 
-- Botón **«Marcar como cerrada»** (Gestión → Mensajes, quien pueda publicar
-  incidencias): pone `expira_at` **ayer**. Deja de verse en el tablón, **no se
+- **«Marcar como cerrada»** (en el ⋯ de la tarjeta, Gestión → Mensajes; quien
+  pueda editar esa incidencia: la suya con `publicar_incidencia`, o cualquiera
+  con `gestionar_mensajes_ajenos`): pone `expira_at` **ayer**. Deja de verse en el tablón, **no se
   borra**, y conserva sus comentarios.
 - Pestaña **«Caducados»** (solo **app_admin**): lista lo que ya no se ve en el
   tablón —caducado o cerrado— para borrarlo de verdad. Avisa de que al borrar se

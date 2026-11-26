@@ -9,14 +9,27 @@ import type { Mensaje, MensajeTipo, MensajeDestino } from '@/types'
 import { cacheBust } from '@/lib/cache'
 import { contarComentarios } from './comentarios'
 
-/** Tablón público de la Home: solo publicado, para todos, vigente. A las
- *  SUGERENCIAS les adjunta autor (nombre/piso) y likes (total + si di el mío). */
+/** Tablón público de la Home: solo publicado, para todos, vigente y VISIBLE
+ *  (ojo, mig. 0065). A las SUGERENCIAS les adjunta autor (nombre/piso) y likes
+ *  (total + si di el mío). */
 export async function listMensajes(): Promise<Mensaje[]> {
+  return cargarMensajes(false)
+}
+
+/** Gestión → Mensajes para quien gestiona mensajes ajenos: lo mismo que el
+ *  tablón MÁS lo oculto con el ojo (que pinta atenuado con «NO VISIBLE»). La
+ *  RLS deja leer lo oculto solo a la gestión y al autor. */
+export async function listMensajesGestion(): Promise<Mensaje[]> {
+  return cargarMensajes(true)
+}
+
+async function cargarMensajes(incluirOcultos: boolean): Promise<Mensaje[]> {
   const nowISO = new Date().toISOString()
-  const { data, error } = await supabase.from('mensajes')
-    .select('*').eq('activo', true).eq('estado', 'publicado').eq('destino', 'todos')
+  let q = supabase.from('mensajes')
+    .select('*').eq('estado', 'publicado').eq('destino', 'todos')
     .lte('publica_at', nowISO)
-    .order('created_at', { ascending: false })
+  if (!incluirOcultos) q = q.eq('activo', true)
+  const { data, error } = await q.order('created_at', { ascending: false })
   if (error) throw error
   const msgs = await conComentarios(await conAdjuntos((data ?? []) as Mensaje[]))
 
@@ -104,7 +117,7 @@ export async function crearMensaje(input: MensajeInput): Promise<Mensaje> {
   if (error) throw error
   await subirFotos(data.id as string, input.fotos)
   void supabase.functions.invoke('notificar', { body: { kind: 'mensaje', id: data.id } }).catch(() => undefined)
-  cacheBust('mensajes', 'avisos')
+  cacheBust('mensajes', 'mensajes-gestion', 'avisos')
   return data as Mensaje
 }
 
@@ -142,7 +155,7 @@ export async function crearPublicacion(input: PublicacionInput): Promise<Mensaje
   if (estado !== 'borrador') {
     void supabase.functions.invoke('notificar', { body: { kind: 'publicacion', id: data.id } }).catch(() => undefined)
   }
-  cacheBust('mensajes', 'avisos')
+  cacheBust('mensajes', 'mensajes-gestion', 'avisos')
   return data as Mensaje
 }
 
@@ -220,14 +233,63 @@ export async function moderarPublicacion(id: string, aprobar: boolean): Promise<
   if (error) throw error
   const kind = aprobar ? 'mensaje' : 'publicacion_rechazada'
   void supabase.functions.invoke('notificar', { body: { kind, id } }).catch(() => undefined)
-  cacheBust('mensajes', 'avisos')
+  cacheBust('mensajes', 'mensajes-gestion', 'avisos')
 }
 
 export async function editarMensaje(id: string, input: MensajeInput): Promise<void> {
   const { error } = await supabase.from('mensajes')
     .update({ tipo: input.tipo, titulo: input.titulo, cuerpo: input.cuerpo, expira_at: input.expira_at ?? null, firma: input.firma ?? null, estilo: input.estilo ?? null, importancia: input.importancia ?? null, grado: input.grado ?? null, color: input.color ?? null }).eq('id', id)
   if (error) throw error
-  cacheBust('mensajes', 'avisos')
+  cacheBust('mensajes', 'mensajes-gestion', 'avisos')
+}
+
+/** Ojo: visible / NO visible para los vecinos (columna `activo`, mig. 0065).
+ *  Solo surte efecto con `gestionar_mensajes_ajenos`; sin él, el guard de la BD
+ *  conserva el valor, así que se comprueba lo guardado. */
+export async function cambiarVisibilidad(id: string, visible: boolean): Promise<void> {
+  const { data, error } = await supabase.from('mensajes').update({ activo: visible }).eq('id', id).select('activo').single()
+  if (error) throw error
+  if (data?.activo !== visible) throw new Error('Sin permiso para cambiar la visibilidad')
+  cacheBust('mensajes', 'mensajes-gestion', 'avisos')
+}
+
+/** «Mostrar como popup» al entrar (mig. 0066). Mismo permiso y guard que el ojo. */
+export async function cambiarPopup(id: string, popup: boolean): Promise<void> {
+  const { data, error } = await supabase.from('mensajes').update({ popup }).eq('id', id).select('popup').single()
+  if (error) throw error
+  if (data?.popup !== popup) throw new Error('Sin permiso para cambiar el popup')
+  cacheBust('mensajes', 'mensajes-gestion', 'avisos')
+}
+
+/** Ids de los popups que YA he leído (o mi vivienda, si `porVivienda`). */
+export async function popupsLeidos(ids: string[], porVivienda: boolean): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const user = await usuarioActual()
+  if (!user) return new Set()
+  let q = supabase.from('mensaje_leidos').select('mensaje_id').in('mensaje_id', ids)
+  if (porVivienda) {
+    const { data: p } = await supabase.from('profiles').select('vivienda').eq('id', user.id).single()
+    q = p?.vivienda ? q.eq('vivienda', p.vivienda as string) : q.eq('user_id', user.id)
+  } else q = q.eq('user_id', user.id)
+  const { data, error } = await q
+  if (error) throw error
+  return new Set((data ?? []).map((r) => r.mensaje_id as string))
+}
+
+/** «Entendido»: marca el popup como leído por mí (no se puede desmarcar). */
+export async function marcarPopupLeido(id: string): Promise<void> {
+  const { error } = await supabase.from('mensaje_leidos').insert({ mensaje_id: id })
+  if (error && error.code !== '23505') throw error // ya estaba: no es un fallo
+}
+
+export interface LecturaPopup { personas_leido: number; personas_total: number; pisos_leido: number; pisos_total: number }
+
+/** Contador «leído por N de M» (solo gestionar_mensajes_ajenos). */
+export async function lecturaPopup(id: string): Promise<LecturaPopup> {
+  const { data, error } = await supabase.rpc('popup_lectura', { p_mensaje: id })
+  if (error) throw error
+  const r = (Array.isArray(data) ? data[0] : data) as LecturaPopup | undefined
+  return r ?? { personas_leido: 0, personas_total: 0, pisos_leido: 0, pisos_total: 0 }
 }
 
 /** «Cerrada»: retira la tarjeta del tablón sin borrarla, poniéndole `expira_at`
@@ -237,7 +299,7 @@ export async function cerrarMensaje(id: string): Promise<void> {
   const ayer = new Date(); ayer.setDate(ayer.getDate() - 1); ayer.setHours(23, 59, 59, 0)
   const { error } = await supabase.from('mensajes').update({ expira_at: ayer.toISOString() }).eq('id', id)
   if (error) throw error
-  cacheBust('mensajes', 'avisos')
+  cacheBust('mensajes', 'mensajes-gestion', 'avisos')
 }
 
 export async function borrarMensaje(id: string): Promise<void> {
@@ -254,5 +316,5 @@ export async function borrarMensaje(id: string): Promise<void> {
   }
   const { error } = await supabase.from('mensajes').delete().eq('id', id)
   if (error) throw error
-  cacheBust('mensajes', 'avisos')
+  cacheBust('mensajes', 'mensajes-gestion', 'avisos')
 }

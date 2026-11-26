@@ -16,8 +16,10 @@ Base de datos PostgreSQL en Supabase. **RLS activado en todas las tablas.**
 - `zonas_comunes` + `reservas` (multi-zona: filas con `grupo_id` — 0006/0008).
 - `parking_cesiones` (parking; la rotación es cálculo puro, no tabla).
 - `contactos`.
-- **`mensajes`** (aviso/anuncio/incidencia; `tipo`, `firma`, `expira_at`, `activo`
-  — 0012/0014/0015). Ver `specs/16`.
+- **`mensajes`** (aviso/anuncio/incidencia/sugerencia; `tipo`, `firma`, `expira_at`,
+  `activo` = ojo visible/oculto, `popup` — 0012/0014/0015/0065/0066). Ver `specs/16`.
+- **`mensaje_leidos`** («Entendido» de los popups: una fila por persona y
+  mensaje, con su vivienda; sin desmarcar — 0066). Ver `specs/16`.
 - **`hilos`** + **`hilo_mensajes`** (buzón privado por `canal` — 0012/0017/0018).
   Ver `specs/17`.
 - **`push_subscriptions`** (Web Push por dispositivo — 0011).

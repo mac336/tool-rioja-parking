@@ -618,6 +618,73 @@ rollback;
 -- fuera de la transacción de arriba): no debe quedar ningún fixture suelto.
 delete from calendario_eventos where titulo in ('__cal viejo__','__cal viejo com__');
 
+-- ===========================================================================
+-- MSG65 · Mensajes de OTROS, ojo y popup (migs. 0065 y 0066)
+-- ===========================================================================
+-- En su PROPIA transacción con ROLLBACK: da a `vecino` los «Publicar» que tiene
+-- en producción y crea fixtures; nada de eso debe quedar tras el bloque.
+reset role;
+begin;
+insert into role_permissions (rol, permiso) values
+  ('vecino','publicar_aviso'), ('vecino','publicar_incidencia'), ('vecino','publicar_anuncio')
+on conflict do nothing;
+insert into mensajes (id, tipo, titulo, cuerpo, destino, estado, created_by, firma) values
+  ('65656565-0000-0000-0000-000000000001','aviso',     '__m65 aviso admin__', 'x','todos','publicado', :'uidX', 'Administrador'),
+  ('65656565-0000-0000-0000-000000000002','incidencia','__m65 inc A__',       'x','todos','publicado', :'uidA', null),
+  ('65656565-0000-0000-0000-000000000003','incidencia','__m65 inc A 2__',     'x','todos','publicado', :'uidA', null),
+  ('65656565-0000-0000-0000-000000000004','anuncio',   '__m65 pend B__',      'x','todos','pendiente', :'uidB', null);
+insert into mensaje_comentarios (mensaje_id, created_by, texto)
+  values ('65656565-0000-0000-0000-000000000002', :'uidB', '__m65 coment__');
+set role authenticated;
+
+-- Vecino B (con «Publicar»): ni edita ni borra lo de otros.
+select set_config('request.jwt.claims', json_build_object('sub',:'uidB','role','authenticated')::text, true);
+with u as (update mensajes set titulo='hack' where id='65656565-0000-0000-0000-000000000001' returning 1)
+  select assert_igual(count(*), 0, 'MSG65: vecino con publicar NO edita el aviso del admin') from u;
+with u as (update mensajes set titulo='hack' where id='65656565-0000-0000-0000-000000000002' returning 1)
+  select assert_igual(count(*), 0, 'MSG65: vecino con publicar NO edita la incidencia de otro') from u;
+with u as (delete from mensajes where id='65656565-0000-0000-0000-000000000002' returning 1)
+  select assert_igual(count(*), 0, 'MSG65: vecino con publicar NO borra la incidencia de otro') from u;
+
+-- Vecino A: lo SUYO publicado sí (tiene «Publicar incidencias»), pero sin ojo ni popup.
+select set_config('request.jwt.claims', json_build_object('sub',:'uidA','role','authenticated')::text, true);
+with u as (update mensajes set titulo='__m65 inc A__', activo=false, popup=true where id='65656565-0000-0000-0000-000000000002' returning activo, popup)
+  select assert_igual(count(*) filter (where activo and not popup), 1, 'MSG65: autor edita lo suyo, pero el guard conserva ojo y popup') from u;
+with u as (delete from mensajes where id='65656565-0000-0000-0000-000000000003' returning 1)
+  select assert_igual(count(*), 1, 'MSG65: autor con publicar borra lo suyo publicado') from u;
+
+-- Presidente (modera): aprueba lo pendiente, pero no edita lo publicado de otros ni toca el ojo.
+select set_config('request.jwt.claims', json_build_object('sub',:'uidP','role','authenticated')::text, true);
+with u as (update mensajes set titulo='hack' where id='65656565-0000-0000-0000-000000000002' returning 1)
+  select assert_igual(count(*), 0, 'MSG65: moderador NO edita lo publicado de otro') from u;
+with u as (update mensajes set estado='publicado', activo=false where id='65656565-0000-0000-0000-000000000004' returning activo)
+  select assert_igual(count(*) filter (where activo), 1, 'MSG65: moderador aprueba lo pendiente; el ojo no es suyo') from u;
+
+-- Admin (gestionar_mensajes_ajenos implícito): edita, oculta y pone en popup lo ajeno.
+select set_config('request.jwt.claims', json_build_object('sub',:'uidX','role','authenticated')::text, true);
+with u as (update mensajes set activo=false where id='65656565-0000-0000-0000-000000000002' returning activo)
+  select assert_igual(count(*) filter (where not activo), 1, 'MSG65: admin oculta un mensaje ajeno') from u;
+with u as (update mensajes set popup=true where id='65656565-0000-0000-0000-000000000001' returning popup)
+  select assert_igual(count(*) filter (where popup), 1, 'MSG65: admin pone un aviso en popup') from u;
+
+-- Oculto: el vecino B ya no lo ve, ni sus comentarios; el admin sí.
+select set_config('request.jwt.claims', json_build_object('sub',:'uidB','role','authenticated')::text, true);
+select assert_igual((select count(*) from mensajes where id='65656565-0000-0000-0000-000000000002'), 0, 'MSG65: vecino NO ve el mensaje oculto');
+select assert_igual((select count(*) from mensaje_comentarios where texto='__m65 coment__'), 0, 'MSG65: vecino NO ve comentarios del oculto');
+
+-- Popup: B marca «Entendido» suyo; no puede por otro, ni desmarcar, ni ver el contador.
+insert into mensaje_leidos (mensaje_id) values ('65656565-0000-0000-0000-000000000001');
+select assert_igual((select count(*) from mensaje_leidos where mensaje_id='65656565-0000-0000-0000-000000000001' and user_id=:'uidB'), 1, 'MSG65: vecino marca su «Entendido»');
+select assert_falla($f$insert into mensaje_leidos (mensaje_id, user_id) values ('65656565-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111')$f$, 'MSG65: no marca «Entendido» por otro');
+select assert_falla($f$delete from mensaje_leidos where mensaje_id='65656565-0000-0000-0000-000000000001'$f$, 'MSG65: no se puede desmarcar');
+select assert_falla($f$select * from popup_lectura('65656565-0000-0000-0000-000000000001')$f$, 'MSG65: vecino no pide el contador');
+
+select set_config('request.jwt.claims', json_build_object('sub',:'uidX','role','authenticated')::text, true);
+select assert_igual((select personas_leido from popup_lectura('65656565-0000-0000-0000-000000000001'))::bigint, 1, 'MSG65: admin ve «leído por 1»');
+select assert_igual((select count(*) from mensajes where id='65656565-0000-0000-0000-000000000002' and not activo), 1, 'MSG65: admin sigue viendo el oculto');
+rollback;
+select set_config('request.jwt.claims', '', false);
+
 reset role;
 select '════════════════════════════════════════' as _;
 select '✅ TODOS LOS TESTS DE RLS PASARON' as resultado;

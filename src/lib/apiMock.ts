@@ -14,7 +14,7 @@ import type {
 import * as mock from '@/mock/data'
 import { PISOS, proximasQuincenas, proximosTurnos } from '@/lib/parking'
 import { iniciales, fechaCorta, claveDia } from '@/lib/format'
-import { permisosPorDefecto, puedeVerTipo, puedeAprobarAltas } from '@/lib/roles'
+import { permisosPorDefecto, puedeVerTipo, puedeAprobarAltas, puedeGestionarMensajesAjenos } from '@/lib/roles'
 
 const delay = <T>(v: T, ms = 160): Promise<T> => new Promise((r) => setTimeout(() => r(v), ms))
 const uid = (() => { let n = 1000; return () => `gen_${n++}` })()
@@ -32,7 +32,7 @@ const db = {
   contactos: structuredClone(mock.MOCK_CONTACTS) as Contact[],
   requests: structuredClone(mock.MOCK_ACCESS_REQUESTS) as AccessRequest[],
   mensajes: [
-    { id: 'msg-1', tipo: 'aviso', titulo: 'Corte de agua el martes', cuerpo: 'El martes de 9:00 a 13:00 habrá corte de agua por mantenimiento. Llena garrafas por si acaso.', activo: true, expira_at: new Date(Date.now() + 3 * 864e5).toISOString(), created_at: now() },
+    { id: 'msg-1', tipo: 'aviso', titulo: 'Corte de agua el martes', cuerpo: 'El martes de 9:00 a 13:00 habrá corte de agua por mantenimiento. Llena garrafas por si acaso.', activo: true, popup: true, importancia: 'alta', firma: 'Administrador', expira_at: new Date(Date.now() + 3 * 864e5).toISOString(), created_at: now() },
     { id: 'msg-2', tipo: 'anuncio', titulo: 'Piscina abierta', cuerpo: 'Ya ha abierto la temporada de piscina. Recuerda ducharte antes de entrar.', activo: true, created_at: now() },
     { id: 'msg-3', tipo: 'incidencia', titulo: 'Ascensor B averiado', cuerpo: 'El ascensor del portal B está averiado. El técnico viene mañana.', activo: true, created_at: now() },
   ] as Mensaje[],
@@ -40,6 +40,7 @@ const db = {
   hiloMensajes: [] as HiloMensaje[],
   cesiones: [] as ParkingCesion[],
   likes: [] as { mensaje_id: string; vivienda: string }[],
+  leidos: [] as { mensaje_id: string; user_id: string; vivienda: string }[],
   // 3 festivos reales de 2026 (misma fuente que la mig. 0056) + 1 evento de
   // comunidad relativo a hoy, para que la demo siempre enseñe el recordatorio
   // de la Home (specs/21 § Datos, caché y demo).
@@ -428,8 +429,10 @@ export function probarPush(): Promise<Record<string, unknown>> {
 }
 
 // ---- Mensajes públicos (demo) ------------------------------------------------
-export const listMensajes = (): Promise<Mensaje[]> => delay(
-  db.mensajes.filter((m) => m.activo && (m.estado ?? 'publicado') === 'publicado' && (m.destino ?? 'todos') === 'todos'
+export const listMensajes = (): Promise<Mensaje[]> => mensajesDemo(false)
+export const listMensajesGestion = (): Promise<Mensaje[]> => mensajesDemo(true)
+const mensajesDemo = (incluirOcultos: boolean): Promise<Mensaje[]> => delay(
+  db.mensajes.filter((m) => (incluirOcultos || m.activo) && (m.estado ?? 'publicado') === 'publicado' && (m.destino ?? 'todos') === 'todos'
     && puedeVerTipo(currentUser.rol, m.tipo))
     .slice().sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((m) => m.tipo !== 'sugerencia' ? m : {
@@ -439,6 +442,33 @@ export const listMensajes = (): Promise<Mensaje[]> => delay(
       likes: db.likes.filter((l) => l.mensaje_id === m.id).length,
       yo_like: db.likes.some((l) => l.mensaje_id === m.id && l.vivienda === currentUser.vivienda),
     }))
+// Ojo y popup (mig. 0065/0066): como en la BD, sin el permiso no cambia nada.
+export function cambiarVisibilidad(id: string, visible: boolean): Promise<void> {
+  if (!puedeGestionarMensajesAjenos(currentUser.rol)) return Promise.reject(new Error('Sin permiso para cambiar la visibilidad'))
+  const m = db.mensajes.find((x) => x.id === id); if (m) m.activo = visible
+  return delay(undefined)
+}
+export function cambiarPopup(id: string, popup: boolean): Promise<void> {
+  if (!puedeGestionarMensajesAjenos(currentUser.rol)) return Promise.reject(new Error('Sin permiso para cambiar el popup'))
+  const m = db.mensajes.find((x) => x.id === id); if (m) m.popup = popup
+  return delay(undefined)
+}
+export function popupsLeidos(ids: string[], porVivienda: boolean): Promise<Set<string>> {
+  return delay(new Set(db.leidos.filter((l) => ids.includes(l.mensaje_id)
+    && (porVivienda ? l.vivienda === currentUser.vivienda : l.user_id === currentUser.id)).map((l) => l.mensaje_id)))
+}
+export function marcarPopupLeido(id: string): Promise<void> {
+  if (!db.leidos.some((l) => l.mensaje_id === id && l.user_id === currentUser.id))
+    db.leidos.push({ mensaje_id: id, user_id: currentUser.id, vivienda: currentUser.vivienda ?? '' })
+  return delay(undefined)
+}
+export function lecturaPopup(id: string): Promise<{ personas_leido: number; personas_total: number; pisos_leido: number; pisos_total: number }> {
+  const m = db.mensajes.find((x) => x.id === id)
+  const publico = db.profiles.filter((p) => p.estado === 'activo' && p.rol !== 'tester' && p.id !== m?.created_by && m && puedeVerTipo(p.rol, m.tipo))
+  const leido = publico.filter((p) => db.leidos.some((l) => l.mensaje_id === id && l.user_id === p.id))
+  const pisos = (xs: Profile[]) => new Set(xs.map((p) => p.vivienda).filter((v) => v && PISOS.includes(v))).size
+  return delay({ personas_leido: leido.length, personas_total: publico.length, pisos_leido: pisos(leido), pisos_total: pisos(publico) })
+}
 export function alternarLike(mensajeId: string, dar: boolean): Promise<void> {
   const viv = currentUser.vivienda ?? ''
   if (dar) { if (!db.likes.some((l) => l.mensaje_id === mensajeId && l.vivienda === viv)) db.likes.push({ mensaje_id: mensajeId, vivienda: viv }) }

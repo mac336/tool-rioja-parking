@@ -119,6 +119,7 @@ export interface Mensaje {
   importancia?: ImportanciaMensaje | null // avisos/incidencias: media=IMPORTANTE, alta=URGENTE
   grado?: number | null // 1..3, orden INVISIBLE del tablón de la Home (mig. 0054); null = por defecto del tipo
   color?: string | null // clave de color pastel del papel (catálogo PASTELES); null = papel por defecto
+  popup?: boolean // «Mostrar como popup» al entrar (mig. 0066); solo lo cambia gestionar_mensajes_ajenos
 }
 
 /** Estilo del post-it (decoración): temporadas + semánticos (warning/problem). */

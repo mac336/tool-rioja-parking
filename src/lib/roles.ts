@@ -43,6 +43,8 @@ export type Permiso =
   | 'ver_aviso' | 'ver_anuncio' | 'ver_incidencia' | 'ver_sugerencia'
   | 'publicar_aviso' | 'publicar_anuncio' | 'publicar_incidencia' | 'publicar_sugerencia'
   | 'aprobar_incidencias' | 'aprobar_anuncios'
+  // Editar, borrar, ocultar y poner en popup mensajes de OTROS (mig. 0065/0066)
+  | 'gestionar_mensajes_ajenos'
   // Reservas
   | 'realizar_reservas' | 'reservar_otras_viviendas' | 'ver_agenda_reservas' | 'avisar_reservas_jardin'
   // Buzón
@@ -81,6 +83,7 @@ export const GRUPOS_PERMISOS: { grupo: string; permisos: { key: Permiso; label: 
     { key: 'elegir_firma', label: 'Firmar en nombre de otros', desc: 'Elegir la firma del post-it (Administrador, Conserje, la Junta, un piso…). Sin este permiso se publica sin firma y el post-it muestra a su autor' },
     { key: 'aprobar_incidencias', label: 'Aprobar incidencias de vecinos', desc: 'Aprobar o rechazar las incidencias que envían los vecinos' },
     { key: 'aprobar_anuncios', label: 'Aprobar anuncios de vecinos', desc: 'Aprobar o rechazar los anuncios que envían los vecinos' },
+    { key: 'gestionar_mensajes_ajenos', label: 'Editar y borrar mensajes de otros', desc: 'Editar, borrar, ocultar («ojo») y mostrar como popup los avisos, anuncios, incidencias y sugerencias publicados por OTRAS personas. Sin este permiso cada uno solo puede editar o borrar lo suyo (si puede publicar ese tipo)' },
   ] },
   { grupo: 'Reservas', permisos: [
     { key: 'realizar_reservas', label: 'Realizar reservas', desc: 'Reservar zonas comunes' },
@@ -151,11 +154,20 @@ const DEFAULTS: Record<Permiso, Role[]> = {
   elegir_firma: [...GESTION, 'conserje'],
   // Comentar: todos menos el tester (solo lectura). Coincide con la mig. 0063.
   comentar: TODOS.filter((r) => r !== 'tester'),
+  // Mensajes de OTROS (editar/borrar/ojo/popup): nadie más que el app_admin,
+  // que lo tiene implícito (SUPERADMIN). La mig. 0065 no lo siembra a ningún rol.
+  gestionar_mensajes_ajenos: [],
 }
 
 /** ¿Puede comentar en el tablón? El tester nunca (cuenta de solo lectura). */
 export function puedeComentar(rol: Role): boolean {
   return !esTester(rol) && tienePermiso(rol, 'comentar')
+}
+
+/** ¿Puede editar, borrar, ocultar o poner en popup mensajes de OTROS? (mig.
+ *  0065/0066). Hoy solo el app_admin. Publicar un tipo ya NO da esto. */
+export function puedeGestionarMensajesAjenos(rol: Role): boolean {
+  return tienePermiso(rol, 'gestionar_mensajes_ajenos')
 }
 
 /** ¿Puede elegir la firma del post-it? Si no, publica sin firma y se muestra su
@@ -200,7 +212,7 @@ export function puedeVerTipo(rol: Role, tipo: TipoMensaje): boolean {
   return tienePermiso(rol, `ver_${tipo}` as Permiso)
 }
 
-/** ¿Puede PUBLICAR/EDITAR este tipo de mensaje? */
+/** ¿Puede PUBLICAR este tipo de mensaje? Edita/borra solo lo SUYO (mig. 0065). */
 export function puedePublicarTipo(rol: Role, tipo: TipoMensaje): boolean {
   return tienePermiso(rol, `publicar_${tipo}` as Permiso)
 }
